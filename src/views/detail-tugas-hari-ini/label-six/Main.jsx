@@ -1,0 +1,170 @@
+import React, { useEffect, useState } from "react";
+import { useParams, useNavigate } from "react-router-dom";
+import { axiosInstanceSecondary } from "@/utils/axiosConfig";
+import { Lucide } from "@/base-components";
+import { formatPriority } from "@/utils/priorityFormatter";
+import { getDeviceNumber } from "@/utils/separatedDevicesNumber";
+import FormFieldView from "@/components/form-field-view/main";
+
+function Main() {
+  const navigate = useNavigate();
+  const { id } = useParams();
+  const [taskDetails, setTaskDetails] = useState(null);
+  const [deviceNumber, setDeviceNumber] = useState("");
+  const [priorityLabel, setPriorityLabel] = useState("");
+  const [priorityClass, setPriorityClass] = useState("");
+
+  useEffect(() => {
+    const fetchTaskDetails = async () => {
+      try {
+        const response = await axiosInstanceSecondary.get(
+          `/penugasan/detail/${id}`
+        );
+        setTaskDetails(response.data.data[0]);
+
+        // Setelah taskDetails dimuat, terjemahkan prioritas
+        const { label, className } = formatPriority(
+          response.data.data[0].prioritas
+        );
+        setPriorityLabel(label);
+        setPriorityClass(className);
+
+        // Ambil nomor perangkat
+        const deviceNum = await getDeviceNumber(id);
+        setDeviceNumber(deviceNum);
+      } catch (error) {
+        console.error("Error fetching task details:", error);
+      }
+    };
+
+    fetchTaskDetails();
+  }, [id]);
+
+  const getMainTaskName = () => {
+    if (taskDetails && taskDetails.detail_tugas) {
+      const mainTask = taskDetails.detail_tugas.find(
+        (tugas) => tugas.parent_id === null
+      );
+      return mainTask ? mainTask.nama : "";
+    }
+    return "";
+  };
+
+  const getDetailTaskNames = () => {
+    if (taskDetails && taskDetails.detail_tugas) {
+      return taskDetails.detail_tugas.map((task) => task.nama).join(" -> ");
+    }
+    return "";
+  };
+
+  if (!taskDetails) {
+    return <div>Loading...</div>;
+  }
+
+  const redirectToTaskManagement = () => {
+    navigate("/list-tugas-hari-ini");
+  };
+
+  // Fungsi untuk mendapatkan nama petugas yang bertanggung jawab dan yang bukan
+  const getPetugasByResponsibility = () => {
+    if (!taskDetails || !taskDetails.respon_petugas)
+      return { penanggungJawab: [], bukanPenanggungJawab: [] };
+
+    const penanggungJawab = taskDetails.respon_petugas.filter(
+      (petugas) => petugas.tanggung_jawab === 1
+    );
+    const bukanPenanggungJawab = taskDetails.respon_petugas.filter(
+      (petugas) => petugas.tanggung_jawab === 0
+    );
+
+    return { penanggungJawab, bukanPenanggungJawab };
+  };
+
+  const { penanggungJawab, bukanPenanggungJawab } =
+    getPetugasByResponsibility();
+
+  return (
+    <>
+      <div className="intro-y flex flex-col sm:flex-row items-center mt-8">
+        <h2 className="text-lg font-medium mr-auto">Detail Tugas Dibatalkan</h2>
+        <div className="w-full sm:w-auto flex mt-4 sm:mt-0">
+          <button
+            className="btn btn-primary shadow-md"
+            onClick={redirectToTaskManagement}
+          >
+            <Lucide icon="CornerDownLeft" className="w-4 h-4 mr-2" /> Kembali
+          </button>
+        </div>
+      </div>
+      <div className="grid grid-cols-11 gap-x-6 mt-5 pb-20">
+        <div className="intro-y col-span-11 2xl:col-span-12">
+          <div className="intro-y box p-5 mt-5">
+            <div className="rounded-md p-5">
+              <div className="font-medium text-base flex items-center pb-5">
+                <span>{taskDetails.no_ticket}</span>
+                <span className="ml-2 mr-2">|</span>
+                <span className={priorityClass}>{priorityLabel}</span>
+                <span className="ml-2 mr-2">|</span>
+                <span>{getMainTaskName()}</span>
+              </div>
+              <div className="mt-5">
+                <FormFieldView
+                  label="User Pelapor"
+                  value={taskDetails.user_pelapor}
+                  placeholder="Placeholder Name"
+                />
+                <FormFieldView
+                  label="Ruangan"
+                  value={taskDetails.nama_ruang}
+                  placeholder="Placeholder Name"
+                />
+                <FormFieldView
+                  label="No. Perangkat"
+                  value={deviceNumber}
+                  placeholder="Placeholder Name"
+                />
+                <FormFieldView
+                  label="Jenis Tugas"
+                  value={getDetailTaskNames()}
+                  placeholder="Placeholder Name"
+                />
+                <FormFieldView
+                  label="Keterangan"
+                  value={taskDetails.deskripsi}
+                  placeholder="Placeholder Name"
+                />
+                {penanggungJawab.length > 0 && (
+                  <FormFieldView
+                    label="Petugas Penanggung Jawab"
+                    value={penanggungJawab
+                      .map((petugas) => petugas.nama_petugas)
+                      .join(", ")}
+                    placeholder="Tidak ada petugas penanggung jawab"
+                  />
+                )}
+                <FormFieldView
+                  label="Petugas Tambahan"
+                  value={bukanPenanggungJawab
+                    .map((petugas) => petugas.nama_petugas)
+                    .join(", ")} 
+                  placeholder="Tidak ada Petugas Tambahan"
+                />
+              </div>
+            </div>
+          </div>
+          <div className="grid grid-cols-12 gap-6 mt-10 intro-y">
+            <button
+              className="col-span-12 sm:col-span-6 md:col-span-12 xl:col-span-12 intro-y btn btn-rounded-primary w-full mr-1 zoom-in"
+              onClick={redirectToTaskManagement}
+            >
+              <Lucide icon="CornerDownLeft" className="w-4 h-4 mr-2" /> Kembali
+              ke List Tugas
+            </button>
+          </div>
+        </div>
+      </div>
+    </>
+  );
+}
+
+export default Main;
